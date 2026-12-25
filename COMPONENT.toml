@@ -1,0 +1,17 @@
+[component]
+name = "SigmaOS-calamares"
+tier = 2
+stability = "scaffold"
+language = "rust"
+license = "GPL-3.0-or-later"
+description = "SigmaOS graphical system installer framework (partitioning, LUKS, timezone/locale/user setup, unpackfs, bootloader)"
+upstream = []
+
+[contract]
+provides = ["calamares","graphical-installer" "unpackfs","partition-manager"]
+depends_on = ["SigmaOS-debian-installer","SigmaOS-live-build"]
+
+[maturity]
+status = "Scaffold"
+test_evidence = "Compiles and passes AAA unit tests"
+next_milestone = "Hardware and runtime integration"
