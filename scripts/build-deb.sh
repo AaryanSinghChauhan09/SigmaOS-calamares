@@ -73,9 +73,11 @@ Architecture: ${ARCH}
 Maintainer: SigmaOS Contributors <sigmaos@users.noreply.github.com>
 Section: utils
 Priority: optional
-Depends: DEPENDS
-Description: SigmaOS graphical system installer
- Calamares-style install session planner
+Depends: libc6
+Description: graphical system installer that plans and executes OS installation sessions
+ sigmaos-calamares plans and drives graphical OS installation sessions:
+ module-based install workflow, partitioning and package-set planning,
+ and execution reporting. SigmaOS-native installer frontend.
 CTL
 
 mkdir -p "$OUT"
