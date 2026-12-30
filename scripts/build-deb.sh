@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# build-deb.sh — build sigmaos-calamares and pack a Debian binary .deb.
+#
+# Pragmatic binary-package path for the SigmaOS Debian overlay:
+# cargo produces the binary, dpkg-deb packs it.
+#
+# Usage: build-deb.sh [--debug] [--output=DIR]
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+PROFILE="release"
+OUT="${ROOT}/dist"
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --debug) PROFILE="debug" ;;
+        --output=*) OUT="${1#--output=}" ;;
+        --output) shift; OUT="${1:?--output requires an argument}" ;;
+        -h|--help)
+            echo "usage: build-deb.sh [--debug] [--output=DIR]"
+            exit 0
+            ;;
+        *) echo "build-deb: unknown option: $1" >&2; exit 2 ;;
+    esac
+    shift
+done
+
+VERSION="$(sed -n '1s/.*(\([^)]*\)).*/\1/p' debian/changelog)"
+if [[ -z "$VERSION" ]]; then
+    echo "build-deb: cannot parse version from debian/changelog" >&2
+    exit 1
+fi
+
+if command -v dpkg >/dev/null 2>&1; then
+    ARCH="$(dpkg --print-architecture)"
+else
+    ARCH="$(uname -m)"
+fi
+
+cargo build --locked --profile "$PROFILE"
+
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
+mkdir -p "${STAGE}/DEBIAN" \
+         "${STAGE}/usr/bin" \
+         "${STAGE}/usr/share/doc/sigmaos-calamares"
+install -m 755 "target/${PROFILE}/sigmaos-calamares" \
+        "${STAGE}/usr/bin/sigmaos-calamares"
+install -m 644 debian/copyright \
+        "${STAGE}/usr/share/doc/sigmaos-calamares/copyright"
+
+{
+    printf '%s (%s) trixie-sigmaos; urgency=medium\n\n' "sigmaos-calamares" "$VERSION"
+    printf '  * Initial SigmaOS overlay packaging.\n\n'
+    printf ' -- SigmaOS Contributors <sigmaos@users.noreply.github.com>  %s\n' \
+        "$(date -u '+%a, %d %b %Y %H:%M:%S %z')"
+} | gzip -9n > "${STAGE}/usr/share/doc/sigmaos-calamares/changelog.Debian.gz"
+gzip -9 -n -c debian/changelog \
+    > "${STAGE}/usr/share/doc/sigmaos-calamares/changelog.gz"
+
+for f in "${STAGE}"/usr/bin/* "${STAGE}"/usr/sbin/* "${STAGE}"/usr/lib/*; do
+    [ -f "$f" ] || continue
+    if [ "$(head -c 4 "$f" 2>/dev/null | od -An -tx1 | tr -d ' \n')" = "7f454c46" ]; then
+        strip --strip-unneeded "$f"
+    fi
+done
+
+cat > "${STAGE}/DEBIAN/control" <<CTL
+Package: sigmaos-calamares
+Version: ${VERSION}
+Architecture: ${ARCH}
+Maintainer: SigmaOS Contributors <sigmaos@users.noreply.github.com>
+Section: utils
+Priority: optional
+Depends: DEPENDS
+Description: SigmaOS graphical system installer
+ Calamares-style install session planner
+CTL
+
+mkdir -p "$OUT"
+DEB="${OUT}/sigmaos-calamares_${VERSION}_${ARCH}.deb"
+dpkg-deb --build -Zxz --root-owner-group "$STAGE" "$DEB" >/dev/null
+echo "$DEB"
