@@ -8,10 +8,10 @@ description = "SigmaOS graphical system installer framework (partitioning, LUKS,
 upstream = []
 
 [contract]
-provides = ["calamares", "graphical-installer", "unpackfs", "partition-manager", "arm-sbc-installer", "u-boot-extlinux"]
+provides = ["calamares", "graphical-installer", "unpackfs", "partition-manager", "arm-sbc-installer", "u-boot-extlinux", "arm-board-detection", "device-tree-config", "rpi4-installer", "rpi5-installer", "rockchip-installer"]
 depends_on = ["SigmaOS-debian-installer", "SigmaOS-live-build"]
 
 [maturity]
 status = "Implemented"
-test_evidence = "cargo test --offline (5 integration tests: dry-run/apply settings.conf, floating-suite/root-user/traversal guards, u-boot extlinux plan for ARM SBC, bootloader type parsing, detect_bootloader)"
-next_milestone = "Add GTK4/Wayland GUI frontend over sigmaos_calamares_lib; device-tree config for ARM SBCs"
+test_evidence = "cargo test --offline (11 integration tests: dry-run/apply settings.conf, floating-suite/root-user/traversal guards, u-boot extlinux plan for ARM SBC, bootloader type parsing, detect_bootloader, RPi4/RPi5/OrangePi5 DT detection from fake DT, no-DT fallback, plan-includes-dt-module)"
+next_milestone = "Add GTK4/Wayland GUI frontend over sigmaos_calamares_lib; Rock5B/OrangePiZero2W detection expanded"
