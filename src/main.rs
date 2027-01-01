@@ -7,7 +7,9 @@ use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use sigmaos_calamares_lib::{build_execution_plan, CalamaresError, FilesystemType, InstallProfile};
+use sigmaos_calamares_lib::{
+    build_execution_plan, detect_bootloader, CalamaresError, FilesystemType, InstallProfile,
+};
 
 fn print_usage() {
     println!(
@@ -78,9 +80,10 @@ fn run(args: &[String]) -> Result<String, CalamaresError> {
             let out_dir = flag_value(rest, "--out-dir").map(PathBuf::from);
 
             let profile = InstallProfile {
-                disk,
+                disk: disk.clone(),
                 suite,
                 filesystem: fs_type,
+                bootloader: detect_bootloader(&disk),
                 encrypt_luks2: !no_luks,
                 squashfs_path: "/run/live/medium/live/filesystem.squashfs".into(),
                 locale: "en_US.UTF-8".into(),

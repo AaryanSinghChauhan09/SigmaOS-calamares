@@ -66,15 +66,99 @@ impl FilesystemType {
     }
 }
 
+/// Bootloader type for the target device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BootloaderType {
+    /// GRUB2 EFI + shim-signed (UEFI x86/arm64 laptops, desktops).
+    GrubEfi,
+    /// U-Boot + extlinux.conf (ARM SBCs, Raspberry Pi, Rockchip, etc.)
+    UBootExtlinux {
+        /// U-Boot DTB name (e.g. `bcm2711-rpi-4-b.dtb`).
+        dtb: Option<String>,
+    },
+    /// GRUB2 BIOS legacy (older x86 PCs without UEFI).
+    GrubBios,
+}
+
+impl BootloaderType {
+    /// Parse bootloader string.
+    pub fn parse(raw: &str) -> Result<Self, CalamaresError> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "grub-efi" | "grub_efi" | "efi" => Ok(Self::GrubEfi),
+            "u-boot" | "uboot" | "extlinux" | "u-boot-extlinux" => {
+                Ok(Self::UBootExtlinux { dtb: None })
+            }
+            "grub-bios" | "grub_bios" | "bios" | "grub" => Ok(Self::GrubBios),
+            other => Err(CalamaresError::Validation(format!(
+                "unsupported bootloader '{other}'"
+            ))),
+        }
+    }
+
+    /// Canonical string representation.
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::GrubEfi => "grub-efi",
+            Self::UBootExtlinux { .. } => "u-boot-extlinux",
+            Self::GrubBios => "grub-bios",
+        }
+    }
+
+    /// Whether this bootloader requires an EFI System Partition.
+    pub fn requires_esp(&self) -> bool {
+        matches!(self, Self::GrubEfi)
+    }
+
+    /// Whether this bootloader is appropriate for ARM SBCs.
+    pub fn is_arm_sbc(&self) -> bool {
+        matches!(self, Self::UBootExtlinux { .. })
+    }
+}
+
+/// Detect an appropriate bootloader for a block device path.
+///
+/// Checks `/sys/firmware/efi` for EFI, device path prefix for SD/eMMC
+/// (typical of ARM SBCs), and falls back to GRUB BIOS.
+pub fn detect_bootloader(disk: &str) -> BootloaderType {
+    // UEFI system: prefer grub-efi regardless of device type.
+    if std::path::Path::new("/sys/firmware/efi").exists() {
+        return BootloaderType::GrubEfi;
+    }
+    // mmcblk or SD card devices are almost always ARM SBCs.
+    if disk.contains("mmcblk") || disk.contains("/dev/sd") && is_arm_board() {
+        return BootloaderType::UBootExtlinux { dtb: None };
+    }
+    BootloaderType::GrubBios
+}
+
+/// Heuristic: returns true when running on an ARM board (not a UEFI desktop).
+fn is_arm_board() -> bool {
+    // Check machine type from /proc/cpuinfo.
+    if let Ok(info) = std::fs::read_to_string("/proc/cpuinfo") {
+        // ARM SBCs typically report "Hardware" lines.
+        return info.lines().any(|l| {
+            let l = l.to_lowercase();
+            l.starts_with("hardware")
+                || l.contains("raspberry pi")
+                || l.contains("rockchip")
+                || l.contains("allwinner")
+                || l.contains("amlogic")
+        });
+    }
+    false
+}
+
 /// Calamares installation profile specification.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstallProfile {
-    /// Target block device (e.g. `/dev/nvme0n1`).
+    /// Target block device (e.g. `/dev/nvme0n1` or `/dev/mmcblk0`).
     pub disk: String,
     /// Pinned distribution suite (e.g. `trixie`).
     pub suite: String,
     /// Root filesystem type.
     pub filesystem: FilesystemType,
+    /// Bootloader type for the target device.
+    pub bootloader: BootloaderType,
     /// Whether LUKS2 full-disk encryption is enabled.
     pub encrypt_luks2: bool,
     /// Squashfs image path (`unpackfs` source).
@@ -166,7 +250,7 @@ pub fn build_execution_plan(
         format!("unpackfs: {}", profile.squashfs_path),
         format!("locale: {} / {}", profile.locale, profile.timezone),
         format!("users: create '{}' (sudo, no root login)", profile.username),
-        "bootloader: grub-efi + shim-signed".into(),
+        format!("bootloader: {}", profile.bootloader.as_str()),
     ];
 
     let settings_conf = format!(
@@ -176,6 +260,7 @@ pub fn build_execution_plan(
          suite: {suite}\n\
          disk: {disk}\n\
          filesystem: {fs}\n\
+         bootloader: {bl}\n\
          encrypt-luks2: {luks}\n\
          squashfs: {sq}\n\
          locale: {loc}\n\
@@ -188,6 +273,7 @@ pub fn build_execution_plan(
         suite = profile.suite,
         disk = profile.disk,
         fs = profile.filesystem.as_str(),
+        bl = profile.bootloader.as_str(),
         luks = profile.encrypt_luks2,
         sq = profile.squashfs_path,
         loc = profile.locale,

@@ -4,14 +4,14 @@ tier = 2
 stability = "beta"
 language = "rust"
 license = "GPL-3.0-or-later"
-description = "SigmaOS graphical system installer framework (partitioning, LUKS, timezone/locale/user setup, unpackfs, bootloader)"
+description = "SigmaOS graphical system installer framework (partitioning, LUKS, timezone/locale/user setup, unpackfs, multi-bootloader: GRUB EFI, U-Boot/extlinux for ARM SBCs, GRUB BIOS)"
 upstream = []
 
 [contract]
-provides = ["calamares", "graphical-installer", "unpackfs", "partition-manager"]
+provides = ["calamares", "graphical-installer", "unpackfs", "partition-manager", "arm-sbc-installer", "u-boot-extlinux"]
 depends_on = ["SigmaOS-debian-installer", "SigmaOS-live-build"]
 
 [maturity]
 status = "Implemented"
-test_evidence = "cargo test --offline (2 AAA integration tests: dry-run/apply settings.conf execution plan, floating-suite/root-user/traversal guards)"
-next_milestone = "Add GTK4/Wayland GUI frontend over sigmaos_calamares_lib"
+test_evidence = "cargo test --offline (5 integration tests: dry-run/apply settings.conf, floating-suite/root-user/traversal guards, u-boot extlinux plan for ARM SBC, bootloader type parsing, detect_bootloader)"
+next_milestone = "Add GTK4/Wayland GUI frontend over sigmaos_calamares_lib; device-tree config for ARM SBCs"

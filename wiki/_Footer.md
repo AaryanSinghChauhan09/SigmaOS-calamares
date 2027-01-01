@@ -1,0 +1,1 @@
+**SigmaOS-calamares** · [Repository](https://github.com/AaryanSinghChauhan09/SigmaOS-calamares) · [Issues](https://github.com/AaryanSinghChauhan09/SigmaOS-calamares/issues) · [SigmaOS Wiki](https://github.com/AaryanSinghChauhan09/SigmaOS/wiki)

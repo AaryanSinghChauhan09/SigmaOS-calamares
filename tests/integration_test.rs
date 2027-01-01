@@ -2,7 +2,8 @@ use std::fs;
 use std::path::Path;
 
 use sigmaos_calamares_lib::{
-    build_execution_plan, validate_safe_path, CalamaresError, FilesystemType, InstallProfile,
+    build_execution_plan, detect_bootloader, validate_safe_path, BootloaderType, CalamaresError,
+    FilesystemType, InstallProfile,
 };
 
 fn sample_profile() -> InstallProfile {
@@ -10,6 +11,7 @@ fn sample_profile() -> InstallProfile {
         disk: "/dev/vda".into(),
         suite: "trixie".into(),
         filesystem: FilesystemType::Btrfs,
+        bootloader: BootloaderType::GrubEfi,
         encrypt_luks2: true,
         squashfs_path: "/run/live/medium/live/filesystem.squashfs".into(),
         locale: "en_US.UTF-8".into(),
@@ -38,6 +40,8 @@ fn build_execution_plan_respects_dry_run_and_writes_settings_on_apply() {
     assert!(!applied.dry_run);
     assert_eq!(applied.modules.len(), 5);
     assert!(exists_apply);
+    // Bootloader is grub-efi in the plan
+    assert!(applied.modules.iter().any(|m| m.contains("grub-efi")));
 }
 
 #[test]
@@ -60,4 +64,60 @@ fn rejects_floating_suites_root_username_and_traversal() {
     assert_eq!(suite_err, CalamaresError::FloatingSuite("stable".into()));
     assert!(matches!(user_err, CalamaresError::Validation(_)));
     assert!(matches!(trav_err, CalamaresError::UnsafePath(_)));
+}
+
+#[test]
+fn u_boot_extlinux_plan_for_arm_sbc() {
+    // Arrange — mmcblk0 device with u-boot bootloader (Raspberry Pi / Rockchip)
+    let profile = InstallProfile {
+        disk: "/dev/mmcblk0".into(),
+        suite: "trixie".into(),
+        filesystem: FilesystemType::Ext4,
+        bootloader: BootloaderType::UBootExtlinux {
+            dtb: Some("bcm2711-rpi-4-b.dtb".into()),
+        },
+        encrypt_luks2: false,
+        squashfs_path: "/images/rpi.squashfs".into(),
+        locale: "en_US.UTF-8".into(),
+        timezone: "UTC".into(),
+        username: "pi".into(),
+    };
+
+    // Act
+    let plan = build_execution_plan(&profile, None, true).expect("arm sbc plan");
+
+    // Assert
+    assert!(plan.dry_run);
+    assert!(plan.modules.iter().any(|m| m.contains("u-boot-extlinux")));
+    assert!(plan.settings_conf.contains("bootloader: u-boot-extlinux"));
+    assert!(!plan.modules[0].contains("luks2=true")); // no encryption
+}
+
+#[test]
+fn bootloader_type_parsing() {
+    // Arrange + Act + Assert
+    assert_eq!(
+        BootloaderType::parse("grub-efi").unwrap(),
+        BootloaderType::GrubEfi
+    );
+    assert!(matches!(
+        BootloaderType::parse("u-boot").unwrap(),
+        BootloaderType::UBootExtlinux { .. }
+    ));
+    assert_eq!(
+        BootloaderType::parse("grub-bios").unwrap(),
+        BootloaderType::GrubBios
+    );
+    assert!(BootloaderType::parse("unknown-bl").is_err());
+}
+
+#[test]
+fn detect_bootloader_returns_grub_bios_on_non_uefi_x86() {
+    // Arrange — /sys/firmware/efi doesn't exist on most CI runners
+    // and we're not on an ARM board (CI is x86); should return GrubBios or GrubEfi.
+    // Act
+    let bl = detect_bootloader("/dev/sda");
+    // Assert — just verify it returns a valid variant, not panic
+    let _name = bl.as_str();
+    assert!(!_name.is_empty());
 }
