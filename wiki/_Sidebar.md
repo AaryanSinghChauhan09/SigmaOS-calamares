@@ -2,6 +2,7 @@
 
 - [Home](Home.md)
 - [CALAMARES_Wiki](CALAMARES_Wiki.md) — SigmaOS-calamares Component Wiki
+- [Development-Plan](Development-Plan.md) — SigmaOS-calamares — Development Plan
 - [Regression-matrix](Regression-matrix.md) — SigmaOS-calamares — Regression Matrix
 - [SIGMAOS-CALAMARES_Wiki](SIGMAOS-CALAMARES_Wiki.md) — SigmaOS-SigmaOS-calamares Component Wiki
 
