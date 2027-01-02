@@ -1,0 +1,3 @@
+Tests: smoke
+Depends: sigmaos-calamares
+Restrictions: allow-stderr

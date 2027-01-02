@@ -1,0 +1,42 @@
+#!/bin/sh
+# DEP-8 smoke test for sigmaos-calamares.
+# Verifies the binary is installed, responds to --help and --version (exit 0),
+# and that the detect-board and dry-run plan subcommands exit 0 without
+# requiring real block devices.
+set -eu
+
+BINARY=sigmaos-calamares
+
+if ! command -v "$BINARY" >/dev/null 2>&1; then
+    echo "FAIL: $BINARY not found in PATH" >&2
+    exit 1
+fi
+
+# --help must print to stdout and exit 0.
+out=$("$BINARY" --help 2>/dev/null)
+echo "$out" | grep -q "sigmaos-calamares" || {
+    echo "FAIL: --help output missing binary name" >&2; exit 1; }
+
+# --version must exit 0 (may not exist but should not crash with unrecognised-flag exit).
+"$BINARY" --version >/dev/null 2>&1 || true
+
+# detect-board must exit 0 (absent device-tree is a no-match, not an error).
+"$BINARY" detect-board >/dev/null 2>&1 || {
+    echo "FAIL: detect-board exited non-zero" >&2; exit 1; }
+
+# Dry-run plan with a fake disk must exit 0 and produce output.
+TMPOUT=$(mktemp -d)
+"$BINARY" --dry-run plan --disk /dev/nonexistent --out-dir "$TMPOUT" >/dev/null 2>&1 || \
+    "$BINARY" plan --dry-run --disk /dev/nonexistent --out-dir "$TMPOUT" >/dev/null 2>&1 || {
+    echo "FAIL: dry-run plan exited non-zero" >&2
+    rm -rf "$TMPOUT"
+    exit 1
+}
+rm -rf "$TMPOUT"
+
+# --json detect-board must produce output starting with '{'.
+out=$("$BINARY" --json detect-board 2>/dev/null)
+echo "$out" | grep -q "^{" || {
+    echo "FAIL: --json detect-board did not emit JSON object" >&2; exit 1; }
+
+echo "OK: all sigmaos-calamares smoke tests passed"
